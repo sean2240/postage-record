@@ -10,7 +10,7 @@
 <body>
 <h1>阿寶每日寄信紀錄</h1>
 <section class="card no-print">
- <div class="row"><div class="field" style="max-width:220px"><label>統計日期</label><input type="date" id="date"></div><button class="btn secondary" id="newday">切換日期</button><button class="btn secondary" id="openMonthPage">月報查詢</button><button class="btn secondary" id="openMailQueryPage">郵件查詢</button><button class="btn secondary" id="openBackupPage">備份還原</button><button class="btn secondary right hidden" id="backMonth">返回月報</button></div>
+ <div class="row"><div class="field" style="max-width:220px"><label>統計日期</label><input type="date" id="date"></div><button class="btn secondary" id="newday">切換日期</button><button class="btn secondary" id="openMonthPage">月報查詢</button><button class="btn secondary" id="openMailQueryPage">郵件查詢</button><button class="btn secondary" id="openReceiptPage">收據明細</button><button class="btn secondary" id="openBackupPage">備份還原</button><button class="btn secondary right hidden" id="backMonth">返回月報</button></div>
 </section>
 <section class="card no-print">
 <h2>新增寄信紀錄</h2>
@@ -55,6 +55,11 @@
   <button class="btn" id="mailQuerySearch">搜尋</button>
  </div>
  <div id="mailQueryResults"></div>
+</section>
+<section class="card hidden no-print" id="receiptDetailCard">
+ <div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">收據明細</h2><button class="btn secondary" id="backReceiptMain">← 返回每日紀錄</button></div>
+ <div class="row" style="margin-top:14px"><div class="field" style="max-width:220px"><label for="receiptFrom">起始日期</label><input type="date" id="receiptFrom"></div><div class="field" style="max-width:220px"><label for="receiptTo">結束日期</label><input type="date" id="receiptTo"></div><button class="btn" id="exportReceiptRange">匯出 CSV</button></div>
+ <p class="muted">匯出指定日期區間的收據明細（含起始日及結束日）。</p>
 </section>
 <section class="card hidden no-print" id="backupCard">
  <div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">備份還原</h2><button class="btn secondary" id="backBackupMain">← 返回每日紀錄</button></div>
@@ -340,7 +345,7 @@ $('monthSearch').onclick=renderMonthReport;
 function showMonthPage(){document.querySelectorAll('body > section').forEach(el=>{if(el.id!=='historyCard')el.classList.add('hidden')});$('historyCard').classList.remove('hidden');renderMonthReport();window.scrollTo({top:0,behavior:'smooth'})}
 function showMainPage(){
  document.querySelectorAll('body > section').forEach(el=>{
-  if(['historyCard','backupCard','mailQueryCard'].includes(el.id))el.classList.add('hidden');
+  if(['historyCard','backupCard','mailQueryCard','receiptDetailCard'].includes(el.id))el.classList.add('hidden');
   else el.classList.remove('hidden');
  });
  window.scrollTo({top:0,behavior:'smooth'});
@@ -562,7 +567,7 @@ $('reportMonth').value=today().slice(0,7);
   localStorage.setItem('mailRates',JSON.stringify(mergedRates));
   if(includeMemos){localStorage.setItem('mailMemos',JSON.stringify(backupData.mailMemos||{}));localStorage.removeItem('mailMemoHtml');}alert('已完整還原備份。');location.reload()};
   $b('clearLocal').onclick=()=>{if(!confirm('確定清除本機所有郵資統計資料？此操作無法復原。'))return;if(!confirm('再次確認：將刪除郵件紀錄、收據拆分、郵資選項與備忘錄。'))return;appKeys.forEach(k=>localStorage.removeItem(k));alert('本機紀錄已清除。');location.reload()};
- const mainSections=[...document.querySelectorAll('body > section')].filter(el=>!['historyCard','backupCard','mailQueryCard'].includes(el.id));
+ const mainSections=[...document.querySelectorAll('body > section')].filter(el=>!['historyCard','backupCard','mailQueryCard','receiptDetailCard'].includes(el.id));
  function showMailQuery(){mainSections.forEach(el=>el.classList.add('hidden'));$b('historyCard').classList.add('hidden');$b('backupCard').classList.add('hidden');$b('mailQueryCard').classList.remove('hidden');$b('mailQueryNumber').value='';$b('mailQueryResults').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});$b('mailQueryNumber').focus();}
  function searchMailNumber(){
   const raw=$b('mailQueryNumber').value.trim(),box=$b('mailQueryResults');
@@ -581,11 +586,38 @@ $('reportMonth').value=today().slice(0,7);
  $b('mailQueryNumber').addEventListener('keydown',e=>{if(e.key==='Enter')searchMailNumber();});
 
  function showBackup(){$b('mailQueryCard').classList.add('hidden');mainSections.forEach(el=>el.classList.add('hidden'));$b('historyCard').classList.add('hidden');$b('backupCard').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'})}
- function showMain(){mainSections.forEach(el=>el.classList.remove('hidden'));$b('historyCard').classList.add('hidden');$b('backupCard').classList.add('hidden');$b('mailQueryCard').classList.add('hidden');window.scrollTo({top:0,behavior:'smooth'})}
+ function showMain(){$b('receiptDetailCard').classList.add('hidden');mainSections.forEach(el=>el.classList.remove('hidden'));$b('historyCard').classList.add('hidden');$b('backupCard').classList.add('hidden');$b('mailQueryCard').classList.add('hidden');window.scrollTo({top:0,behavior:'smooth'})}
  $b('openBackupPage').onclick=showBackup;$b('backBackupMain').onclick=showMain;
  $b('openMonthPage').onclick=()=>{
   $b('backMonth').classList.add('hidden');
   showMonthPage();
+ };
+
+ $b('openReceiptPage').onclick=()=>{
+  document.querySelectorAll('body > section').forEach(el=>el.classList.toggle('hidden',el.id!=='receiptDetailCard'));
+  $b('receiptFrom').value=$b('date').value;
+  $b('receiptTo').value=$b('date').value;
+  window.scrollTo({top:0,behavior:'smooth'});
+ };
+ $b('backReceiptMain').onclick=showMain;
+ $b('exportReceiptRange').onclick=()=>{
+  const from=$b('receiptFrom').value,to=$b('receiptTo').value;
+  if(!validDate(from)||!validDate(to)||from>to){alert('請選擇有效的日期區間，起始日期不得晚於結束日期。');return;}
+  const dates=[...new Set([...entries.map(e=>e.date),...Object.keys(splits)])].filter(d=>validDate(d)&&d>=from&&d<=to).sort();
+  const includeRegular=confirm('是否需匯出一般收據？\n確定：包含一般收據；取消：僅匯出請款收據。');
+  const rows=[];
+  for(const d of dates){
+   const es=entries.filter(e=>e.date===d);
+   const roc=(Number(d.slice(0,4))-1911)+'/'+d.slice(5,7)+'/'+d.slice(8,10);
+   const claims=(splits[d]||[]).map(x=>Number(typeof x==='object'&&x!==null?x.amount:x));
+   for(const n of claims)if(n>0)rows.push([roc,n]);
+   const regular=es.reduce((sum,e)=>sum+amount(e),0)-claims.reduce((sum,n)=>sum+n,0);
+   if(includeRegular&&regular>0)rows.push([roc,regular]);
+  }
+  if(!rows.length){alert('指定日期區間沒有符合條件的收據。');return;}
+  const csv='\ufeff'+rows.map(r=>r.join(',')).join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
+  const a=document.createElement('a');a.href=url;a.download='收據明細_'+from+'_'+to+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  };
  $b('backMain').onclick=showMain;
 })();
