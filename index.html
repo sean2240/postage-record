@@ -10,7 +10,7 @@
 <body>
 <h1>阿寶每日寄信紀錄</h1>
 <section class="card no-print">
- <div class="row"><div class="field" style="max-width:220px"><label>統計日期</label><input type="date" id="date"></div><button class="btn secondary" id="lockDay">每日結帳</button><span id="lockStatus" class="muted"></span><span id="backupStatus" class="muted"></span><button class="btn secondary" id="newday">切換日期</button><button class="btn secondary" id="openMonthPage">月報查詢</button><button class="btn secondary" id="openMailQueryPage">郵件查詢</button><button class="btn secondary" id="openBackupPage">備份還原</button><button class="btn secondary right hidden" id="backMonth">返回月報</button></div>
+ <div class="row"><div class="field" style="max-width:220px"><label>統計日期</label><input type="date" id="date"></div><button class="btn secondary" id="newday">切換日期</button><button class="btn secondary" id="openMonthPage">月報查詢</button><button class="btn secondary" id="openMailQueryPage">郵件查詢</button><button class="btn secondary" id="openBackupPage">備份還原</button><button class="btn secondary right hidden" id="backMonth">返回月報</button></div>
 </section>
 <section class="card no-print">
 <h2>新增寄信紀錄</h2>
@@ -104,17 +104,12 @@
 const DEFAULT_RATES=[['普掛',28],['普掛',36],['普掛',44],['普掛',60],['雙掛號',43],['雙掛號',51],['雙掛號',59],['雙掛號',75],['雙掛號',107],['便利袋',65],['便利袋',80],['便利箱',73],['便利箱',80],['平信',8],['平信',16],['其他',15],['其他',80],['其他',100],['其他',120],['其他',125]];
 const $=id=>document.getElementById(id);let rates=JSON.parse(localStorage.getItem('mailRates')||'null')||DEFAULT_RATES;let entries=JSON.parse(localStorage.getItem('mailEntries')||'[]');let splits=JSON.parse(localStorage.getItem('mailSplits')||'{}');
 const today=()=>{let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};$('date').value=today();
-let locks=JSON.parse(localStorage.getItem('mailDayLocks')||'{}');
 function validDate(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;}
 function validInt(n){return Number.isSafeInteger(n)&&n>=0;}
-function locked(d=$('date').value){return !!locks[d];}
-function editable(d=$('date').value){if(!validDate(d)){alert('請選擇有效日期。');return false}if(locked(d)){alert('當日已結帳，請先解除鎖定。');return false}const mismatch=(splits[d]||[]).some(x=>x&&typeof x==='object'&&entries.some(e=>e.date===d&&e.receiptId&&((x.entryIds||[x.entryId]).includes(e.receiptId)||e.receiptGroupId===x.entryId))&&Number(x.amount)!==entries.filter(e=>e.date===d&&e.receiptId&&((x.entryIds||[x.entryId]).includes(e.receiptId)||e.receiptGroupId===x.entryId)).reduce((a,e)=>a+amount(e),0));if(mismatch&&!confirm('此日有舊版手動調整的請款金額，繼續操作將依郵件郵資重新計算，確定繼續？'))return false;return true;}
+function editable(d=$('date').value){if(!validDate(d)){alert('請選擇有效日期。');return false}const mismatch=(splits[d]||[]).some(x=>x&&typeof x==='object'&&entries.some(e=>e.date===d&&e.receiptId&&((x.entryIds||[x.entryId]).includes(e.receiptId)||e.receiptGroupId===x.entryId))&&Number(x.amount)!==entries.filter(e=>e.date===d&&e.receiptId&&((x.entryIds||[x.entryId]).includes(e.receiptId)||e.receiptGroupId===x.entryId)).reduce((a,e)=>a+amount(e),0));if(mismatch&&!confirm('此日有舊版手動調整的請款金額，繼續操作將依郵件郵資重新計算，確定繼續？'))return false;return true;}
 function syncClaims(d){for(const x of splits[d]||[]){if(x&&typeof x==='object'){const ids=x.entryIds||[x.entryId];const es=entries.filter(e=>e.date===d&&e.receiptId&&(ids.includes(e.receiptId)||e.receiptGroupId===x.entryId));if(es.length)x.amount=es.reduce((a,e)=>a+amount(e),0);}}}
 function receiptValid(d){const es=entries.filter(e=>e.date===d),total=es.reduce((a,e)=>a+amount(e),0),a=(splits[d]||[]).map(x=>Number(typeof x==='object'&&x!==null?x.amount:x));return Number.isFinite(total)&&total>=0&&es.every(e=>Number.isFinite(amount(e))&&amount(e)>=0)&&a.every(n=>Number.isFinite(n)&&n>=0)&&a.reduce((x,y)=>x+y,0)<=total;}
 function saveDay(d){syncClaims(d);if(!receiptValid(d)){alert('收據金額異常，未儲存。');entries=JSON.parse(localStorage.getItem('mailEntries')||'[]');splits=JSON.parse(localStorage.getItem('mailSplits')||'{}');renderAll();return false}save();return true;}
-function backupStatus(){const v=localStorage.getItem('mailLastBackup');$('backupStatus').textContent=v?'最後完整備份下載：'+new Date(v).toLocaleString('zh-TW')+(Date.now()-Date.parse(v)>=86400000?'（建議備份）':''):'尚無完整備份下載紀錄，建議備份';}
-function lockUI(){const l=locked();$('lockDay').textContent=l?'解除結帳':'每日結帳';$('lockStatus').textContent=l?'已結帳（鎖定）':'未結帳';for(const id of ['add','clearDay','start','end','nonum','type','rate','claimReceipt','mergeClaimReceipt','memoFont','memoSize','memoBold'])$(id).disabled=l;$('memoText').contentEditable=String(!l);document.querySelectorAll('#records button,#splits button').forEach(b=>b.disabled=l);backupStatus();}
-$('lockDay').onclick=()=>{const d=$('date').value;if(!validDate(d))return alert('請選擇有效日期。');if(!locked(d)&&!receiptValid(d))return alert('收據金額異常，無法結帳。');if(!confirm(locked(d)?'確定解除當日結帳？':'確定結帳並鎖定當日紀錄及備忘錄？'))return;if(locked(d))delete locks[d];else locks[d]=true;localStorage.setItem('mailDayLocks',JSON.stringify(locks));renderAll();};
 function save(){localStorage.setItem('mailEntries',JSON.stringify(entries));localStorage.setItem('mailSplits',JSON.stringify(splits));localStorage.setItem('mailRates',JSON.stringify(rates));}
 function dayEntries(){return entries.filter(x=>x.date===$('date').value)}
 function types(){return [...new Set(rates.map(x=>x[0]))]}
@@ -245,7 +240,7 @@ window.removeSplit=i=>{
  splits[date]=a;
  if(saveDay(date))renderAll();
 };
-function renderAll(){ if(window.mailMemoStore)window.mailMemoStore.load(); $('printDate').textContent='統計日期：'+$('date').value; $('dailyStatsTitle').setAttribute('data-print-date',$('date').value); renderDuplicateAlert();renderRecords();renderStats();lockUI()}
+function renderAll(){ if(window.mailMemoStore)window.mailMemoStore.load(); $('printDate').textContent='統計日期：'+$('date').value; $('dailyStatsTitle').setAttribute('data-print-date',$('date').value); renderDuplicateAlert();renderRecords();renderStats()}
 function mailNumberPrefixCandidates(){
   const prefixes=new Set();
   dayEntries().forEach(x=>{[x.start,x.end].forEach(v=>{if(/^\d{6}$/.test(String(v||''))){let k=Math.floor(Number(v)/1000);prefixes.add(k);prefixes.add(k-1);prefixes.add(k+1);}})});
@@ -425,7 +420,7 @@ $('reportMonth').value=today().slice(0,7);
     if(legacy) memos[dateInput.value]=legacy;
     localStorage.setItem('mailMemos',JSON.stringify(memos));
   }
-  function saveMemo(){if(locked(dateInput.value))return;memos[dateInput.value]=editor.innerHTML;localStorage.setItem('mailMemos',JSON.stringify(memos));}
+  function saveMemo(){memos[dateInput.value]=editor.innerHTML;localStorage.setItem('mailMemos',JSON.stringify(memos));}
   function loadMemo(){memos=JSON.parse(localStorage.getItem('mailMemos')||'{}');editor.innerHTML=memos[dateInput.value]||'';}
   function syncPrint(){card.classList.toggle('memo-print-enabled',box.checked)}
   box.addEventListener('change',syncPrint);
@@ -445,12 +440,12 @@ $('reportMonth').value=today().slice(0,7);
 (()=>{
  const $b=id=>document.getElementById(id);
  let backupData=null, backupDates=new Set(), mailBackupDates=new Set(), memoOnlyDates=new Set(), calendarMonth='', rangeStart=null, rangeEnd=null, rangeAnchor=null, calendarMode='restore';
- const appKeys=['mailEntries','mailSplits','mailRates','mailMemoHtml','mailMemos','mailDayLocks','mailLastBackup'];
+ const appKeys=['mailEntries','mailSplits','mailRates','mailMemoHtml','mailMemos'];
  const pad=n=>String(n).padStart(2,'0');
  const dateKey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
  const parseDate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
  const monthKey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}`;
- function snapshot(){return {format:'mail-postage-backup',version:1,createdAt:new Date().toISOString(),mailEntries:JSON.parse(localStorage.getItem('mailEntries')||'[]'),mailSplits:JSON.parse(localStorage.getItem('mailSplits')||'{}'),mailRates:JSON.parse(localStorage.getItem('mailRates')||'null'),mailMemos:JSON.parse(localStorage.getItem('mailMemos')||'{}'),mailDayLocks:JSON.parse(localStorage.getItem('mailDayLocks')||'{}'),mailMemoHtml:localStorage.getItem('mailMemoHtml')||''};}
+ function snapshot(){return {format:'mail-postage-backup',version:1,createdAt:new Date().toISOString(),mailEntries:JSON.parse(localStorage.getItem('mailEntries')||'[]'),mailSplits:JSON.parse(localStorage.getItem('mailSplits')||'{}'),mailRates:JSON.parse(localStorage.getItem('mailRates')||'null'),mailMemos:JSON.parse(localStorage.getItem('mailMemos')||'{}'),mailMemoHtml:localStorage.getItem('mailMemoHtml')||''};}
  function download(data,name){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
  function renderCalendar(){
   const box=$b('backupDates');
@@ -499,12 +494,12 @@ $('reportMonth').value=today().slice(0,7);
  $b('restoreModeBtn').onclick=()=>{setBackupMode('restore');$b('backupFile').click();};
  $b('backupPrevMonth').onclick=()=>{if(!calendarMonth)return;const [y,m]=calendarMonth.split('-').map(Number);calendarMonth=monthKey(new Date(y,m-2,1));renderCalendar()};
  $b('backupNextMonth').onclick=()=>{if(!calendarMonth)return;const [y,m]=calendarMonth.split('-').map(Number);calendarMonth=monthKey(new Date(y,m,1));renderCalendar()};
- $b('downloadBackup').onclick=()=>{download(snapshot(),'郵資統計備份_'+new Date().toISOString().slice(0,10)+'.json');localStorage.setItem('mailLastBackup',new Date().toISOString());backupStatus();};
+ $b('downloadBackup').onclick=()=>{download(snapshot(),'郵資統計備份_'+new Date().toISOString().slice(0,10)+'.json');};
  $b('openBackupRange').onclick=()=>{if(!rangeStart||!rangeEnd)return;const a=rangeStart,z=rangeEnd;
   const all=snapshot(),entries=(all.mailEntries||[]).filter(x=>x?.date>=a&&x?.date<=z),splits={};
   Object.entries(all.mailSplits||{}).forEach(([d,v])=>{if(d>=a&&d<=z)splits[d]=v});
   const memos={};Object.entries(all.mailMemos||{}).forEach(([d,v])=>{if(d>=a&&d<=z)memos[d]=v});
-  download({...all,mailEntries:entries,mailSplits:splits,mailMemos:memos,mailDayLocks:Object.fromEntries(Object.entries(all.mailDayLocks||{}).filter(([d])=>d>=a&&d<=z)),backupRange:{start:a,end:z}},`郵資統計備份_${a}_${z}.json`);
+  download({...all,mailEntries:entries,mailSplits:splits,mailMemos:memos,backupRange:{start:a,end:z}},`郵資統計備份_${a}_${z}.json`);
  };
 
 
@@ -539,7 +534,6 @@ $('reportMonth').value=today().slice(0,7);
   $b('restoreAll').disabled=false;renderCalendar();
  }catch(err){backupData=null;alert('讀取備份檔失敗：'+(err&&err.message?err.message:'請確認檔案格式。'));renderCalendar()}};
  $b('restoreSelected').onclick=()=>{if(!backupData||!rangeStart||!rangeEnd)return;const a=rangeStart,z=rangeEnd;
-  if(Object.keys(locks).some(d=>locks[d]&&d>=a&&d<=z))return alert('區間包含已結帳日期，請先解除鎖定。');
   if(!confirm(`確定還原 ${a} 至 ${z}？這段期間的郵件紀錄與收據拆分將由備份內容取代。`))return;
   const includeMemos=confirm('是否一併還原這段日期區間的備忘錄？按「確定」會覆蓋區間內備忘錄；按「取消」則保留目前備忘錄。');
   const current=JSON.parse(localStorage.getItem('mailEntries')||'[]'),incoming=backupData.mailEntries.filter(x=>x.date>=a&&x.date<=z);
@@ -552,11 +546,9 @@ $('reportMonth').value=today().slice(0,7);
    Object.entries(backupData.mailMemos||{}).forEach(([d,v])=>{if(d>=a&&d<=z)memos[d]=v});
    localStorage.setItem('mailMemos',JSON.stringify(memos));
   }
-  Object.entries(backupData.mailDayLocks||{}).forEach(([d,v])=>{if(d>=a&&d<=z&&v)locks[d]=true});localStorage.setItem('mailDayLocks',JSON.stringify(locks));
   alert('已還原所選日期區間。');location.reload();
  };
- $b('restoreAll').onclick=()=>{if(!backupData)return;if(Object.values(locks).some(Boolean))return alert('有已結帳日期，請先解除鎖定。');if(!confirm('確定完整還原？郵件紀錄與收據拆分將由備份檔取代；郵資選項則會合併備份、本機設定及目前原始碼的預設選項。'))return;const includeMemos=confirm('是否一併完整還原備忘錄？按「確定」會以備份檔的所有日期備忘錄取代目前內容；按「取消」則保留目前備忘錄。');if(!confirm('再次確認：完整還原會覆蓋所選資料，確定繼續？'))return;
-  localStorage.setItem('mailDayLocks',JSON.stringify(backupData.mailDayLocks||{}));
+ $b('restoreAll').onclick=()=>{if(!backupData)return;if(!confirm('確定完整還原？郵件紀錄與收據拆分將由備份檔取代；郵資選項則會合併備份、本機設定及目前原始碼的預設選項。'))return;const includeMemos=confirm('是否一併完整還原備忘錄？按「確定」會以備份檔的所有日期備忘錄取代目前內容；按「取消」則保留目前備忘錄。');if(!confirm('再次確認：完整還原會覆蓋所選資料，確定繼續？'))return;
   localStorage.setItem('mailEntries',JSON.stringify(backupData.mailEntries||[]));localStorage.setItem('mailSplits',JSON.stringify(backupData.mailSplits||{}));
   // 郵資選項採合併策略：保留目前原始碼 DEFAULT_RATES、備份中的選項及本機既有自訂選項，依「類型＋金額」去重。
   const backupRates=Array.isArray(backupData.mailRates)?backupData.mailRates:[];
@@ -569,7 +561,7 @@ $('reportMonth').value=today().slice(0,7);
   });
   localStorage.setItem('mailRates',JSON.stringify(mergedRates));
   if(includeMemos){localStorage.setItem('mailMemos',JSON.stringify(backupData.mailMemos||{}));localStorage.removeItem('mailMemoHtml');}alert('已完整還原備份。');location.reload()};
-  $b('clearLocal').onclick=()=>{if(Object.values(locks).some(Boolean))return alert('有已結帳日期，請先解除鎖定。');if(!confirm('確定清除本機所有郵資統計資料？此操作無法復原。'))return;if(!confirm('再次確認：將刪除郵件紀錄、收據拆分、郵資選項與備忘錄。'))return;appKeys.forEach(k=>localStorage.removeItem(k));alert('本機紀錄已清除。');location.reload()};
+  $b('clearLocal').onclick=()=>{if(!confirm('確定清除本機所有郵資統計資料？此操作無法復原。'))return;if(!confirm('再次確認：將刪除郵件紀錄、收據拆分、郵資選項與備忘錄。'))return;appKeys.forEach(k=>localStorage.removeItem(k));alert('本機紀錄已清除。');location.reload()};
  const mainSections=[...document.querySelectorAll('body > section')].filter(el=>!['historyCard','backupCard','mailQueryCard'].includes(el.id));
  function showMailQuery(){mainSections.forEach(el=>el.classList.add('hidden'));$b('historyCard').classList.add('hidden');$b('backupCard').classList.add('hidden');$b('mailQueryCard').classList.remove('hidden');$b('mailQueryNumber').value='';$b('mailQueryResults').innerHTML='';window.scrollTo({top:0,behavior:'smooth'});$b('mailQueryNumber').focus();}
  function searchMailNumber(){
