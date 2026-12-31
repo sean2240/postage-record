@@ -608,7 +608,7 @@ $('reportMonth').value=today().slice(0,7);
   const rows=[];
   for(const d of dates){
    const es=entries.filter(e=>e.date===d);
-   const roc=(Number(d.slice(0,4))-1911)+'/'+d.slice(5,7)+'/'+d.slice(8,10);
+   const roc=d.replace(/-/g,'/');
    const claims=(splits[d]||[]).map(x=>Number(typeof x==='object'&&x!==null?x.amount:x));
    for(const n of claims)if(n>0)rows.push([roc,n]);
    const regular=es.reduce((sum,e)=>sum+amount(e),0)-claims.reduce((sum,n)=>sum+n,0);
